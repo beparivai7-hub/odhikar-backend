@@ -1,0 +1,1 @@
+{"description":"Odhikar backend — Gemini AI draft generation. API key only from environment variable.","engines":{"node":">=18.0.0"},"main":"server.js","name":"odhikar-backend","private":true,"scripts":{"start":"node server.js"},"version":"1.0.0"}

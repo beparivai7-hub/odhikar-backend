@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: odhikar-backend
+    env: node
+    plan: free
+    buildCommand: echo "no build needed"
+    startCommand: node server.js
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
