@@ -6,8 +6,9 @@
 //   GET  /health        -> { ok: true, key: true/false }
 //   POST /generate      -> { systemInstruction, userPrompt } -> { text: "..." }
 //   POST /api/generate  -> same (original web app path)
-//   POST /save          -> { filename, mime, data(base64) } -> { ok, url, expiresIn }
-//   GET  /f/<id>        -> serves a file saved via /save (10 min, then gone)
+//   POST /save          -> { filename, mime, data(base64) } -> { ok, url, file, expiresIn }
+//   GET  /s/<id>        -> শেয়ার/প্রিভিউ পাতা (Open Graph ট্যাগসহ) — লিংক শেয়ার করলে ছবিসহ কার্ড দেখায়
+//   GET  /f/<id>        -> serves a file saved via /save (24 h, then gone)
 const http = require("http");
 const crypto = require("crypto");
 const fs = require("fs");
@@ -91,15 +92,41 @@ function readJsonBody(req, maxBytes) {
 // ---- /save: তৈরি ফাইলের অস্থায়ী https লিংক ----
 // অ্যাপের ডাউনলোড WebView-এ blob: লিংক দিয়ে হয় না (WebView-এর নিজের
 // ডাউনলোড ম্যানেজার নেই, blob: ডাউনলোড করা যায় না)। তাই তৈরি ফাইলটি
-// (JPEG ছবি / PDF) এখানে ১০ মিনিটের জন্য রেখে আসল https লিংক দেওয়া হয় —
+// (JPEG ছবি / PDF) এখানে ২৪ ঘণ্টার জন্য রেখে আসল https লিংক দেওয়া হয় —
 // https লিংকই WebView/ব্রাউজার ডাউনলোড করতে পারে। ফাইল শুধু মেমরিতে
 // থাকে, ডিস্কে কিছু লেখা হয় না; ফাইলের কনটেন্ট কখনো লগ হয় না।
-const SAVE_TTL_MS = 10 * 60 * 1000;          // মেয়াদ ১০ মিনিট
+// /save দুটি লিংক দেয়: url = /s/<id> শেয়ার/প্রিভিউ পাতা (Open Graph
+// ট্যাগসহ — WhatsApp/Telegram/Facebook-এ ছবিসহ কার্ড দেখায়), file =
+// /f/<id> সরাসরি ডাউনলোড লিংক।
+const SAVE_TTL_MS = 24 * 60 * 60 * 1000;        // মেয়াদ ২৪ ঘণ্টা
+const SAVE_TTL_SECONDS = 24 * 60 * 60;          // 86400
 const SAVE_MAX_FILES = 20;                   // সর্বোচ্চ ২০টি ফাইল
 const SAVE_MAX_BYTES = 2 * 1024 * 1024;      // ডিকোড করে সর্বোচ্চ ~২ MB
 const SAVE_MAX_BODY = 4 * 1024 * 1024;       // base64 + JSON মিলিয়ে সর্বোচ্চ ~৪ MB
 const SAVE_ALLOWED_MIME = new Set(["image/jpeg", "application/pdf"]);
 const saveStore = new Map(); // id -> { buf, mime, filename, expiresAt }
+
+// ছোট URL-safe আইডি — ৬ বাইট base64url = ৮ অক্ষর (যেমন "aB3x9QzT")
+function makeShortId() {
+  let id;
+  do { id = crypto.randomBytes(6).toString("base64url"); } while (saveStore.has(id));
+  return id;
+}
+
+// পুরনো ৩২-অক্ষরের hex আইডি ও নতুন ৮-অক্ষরের আইডি — দুটোই চলে
+function lookupSave(id) {
+  if (!/^[A-Za-z0-9_-]{8}$/.test(id) && !/^[0-9a-f]{32}$/.test(id)) return undefined;
+  return saveStore.get(id);
+}
+
+function escapeHtml(s) {
+  return String(s || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 function saveCleanup() {
   const now = Date.now();
@@ -199,7 +226,7 @@ const server = http.createServer(async (req, res) => {
         return res.end(JSON.stringify({ error: "ফাইলের ধরনের সঙ্গে এর ভেতরের তথ্য মিলছে না।" }));
       }
       saveCleanup();
-      const id = crypto.randomBytes(16).toString("hex");
+      const id = makeShortId();
       saveStore.set(id, {
         buf,
         mime,
@@ -209,7 +236,7 @@ const server = http.createServer(async (req, res) => {
       saveCleanup();
       const base = (process.env.PUBLIC_BASE_URL || "https://odhikar-backend-bxvf.onrender.com").replace(/\/+$/, "");
       res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-      return res.end(JSON.stringify({ ok: true, url: base + "/f/" + id, expiresIn: 600 }));
+      return res.end(JSON.stringify({ ok: true, url: base + "/s/" + id, file: base + "/f/" + id, expiresIn: SAVE_TTL_SECONDS }));
     } catch (err) {
       const status = err.status === 413 ? 413 : 400;
       res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
@@ -217,17 +244,55 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  // ---- GET /s/<id>: শেয়ার/প্রিভিউ পাতা (Open Graph ট্যাগসহ) ----
+  // WhatsApp/Telegram/Facebook-এ এই লিংক শেয়ার করলে ছবিসহ কার্ড দেখায়।
+  // পাতায় ছবিটা দেখা যায় আর "ডাউনলোড করুন" বোতামে /f/<id> খোলে।
+  if (urlPath.startsWith("/s/") && req.method === "GET") {
+    saveCleanup();
+    const id = urlPath.slice(3);
+    const f = lookupSave(id);
+    if (!f) {
+      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
+      return res.end("<!DOCTYPE html><html lang=\"bn\"><head><meta charset=\"utf-8\"><title>পাওয়া যায়নি — কাগজ</title></head><body style=\"font-family:sans-serif;text-align:center;padding:40px\"><h1>ফাইলটি পাওয়া যায়নি</h1><p>লিংকটির মেয়াদ শেষ হয়েছে বা ফাইলটি আর নেই।</p></body></html>");
+    }
+    const base = (process.env.PUBLIC_BASE_URL || "https://odhikar-backend-bxvf.onrender.com").replace(/\/+$/, "");
+    const fileUrl = base + "/f/" + id;
+    const name = escapeHtml(f.filename);
+    const preview = f.mime === "image/jpeg"
+      ? "<img src=\"" + fileUrl + "\" alt=\"" + name + "\" style=\"max-width:100%;border-radius:12px;box-shadow:0 2px 16px rgba(0,0,0,.2)\">"
+      : "<p style=\"font-size:48px;margin:8px 0\">📄</p><p>" + name + " (PDF)</p>";
+    const html = "<!DOCTYPE html><html lang=\"bn\"><head><meta charset=\"utf-8\">"
+      + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+      + "<title>" + name + " — কাগজ</title>"
+      + "<meta property=\"og:title\" content=\"" + name + "\">"
+      + "<meta property=\"og:description\" content=\"কাগজ অ্যাপে তৈরি\">"
+      + "<meta property=\"og:image\" content=\"" + fileUrl + "\">"
+      + "<meta property=\"og:type\" content=\"website\">"
+      + "<meta property=\"og:url\" content=\"" + base + "/s/" + id + "\">"
+      + "</head><body style=\"font-family:sans-serif;text-align:center;padding:24px;max-width:640px;margin:0 auto\">"
+      + "<h1 style=\"font-size:20px\">" + name + "</h1>"
+      + preview
+      + "<p><a href=\"" + fileUrl + "\" download style=\"display:inline-block;margin-top:20px;padding:12px 28px;background:#0f766e;color:#fff;border-radius:10px;text-decoration:none;font-size:18px\">ডাউনলোড করুন</a></p>"
+      + "<p style=\"color:#666;font-size:14px\">কাগজ অ্যাপে তৈরি</p>"
+      + "</body></html>";
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    return res.end(html);
+  }
+
   // ---- GET /f/<id>: জমা দেওয়া ফাইল ডাউনলোড করা ----
+  // ছবি inline দেওয়া হয় (ব্রাউজার/চ্যাটে সরাসরি দেখায়), PDF attachment থাকে।
   if (urlPath.startsWith("/f/") && req.method === "GET") {
     saveCleanup();
     const id = urlPath.slice(3);
-    const f = /^[0-9a-f]{32}$/.test(id) ? saveStore.get(id) : undefined;
+    const f = lookupSave(id);
     if (!f) {
       res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
       return res.end(JSON.stringify({ error: "ফাইলটি পাওয়া যায়নি বা মেয়াদ শেষ হয়েছে।" }));
     }
     const asciiName = f.filename.replace(/[^\x20-\x7E]/g, "_").replace(/"/g, "_");
-    const disp = 'attachment; filename="' + asciiName + '"; filename*=UTF-8\'\'' + encodeURIComponent(f.filename);
+    const disp = f.mime === "image/jpeg"
+      ? "inline; filename=\"" + asciiName + "\"; filename*=UTF-8''" + encodeURIComponent(f.filename)
+      : 'attachment; filename="' + asciiName + '"; filename*=UTF-8\'\'' + encodeURIComponent(f.filename);
     res.writeHead(200, {
       "Content-Type": f.mime,
       "Content-Disposition": disp,
@@ -238,7 +303,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
-  res.end(JSON.stringify({ error: "Not found. Use POST /generate, POST /save or GET /health." }));
+  res.end(JSON.stringify({ error: "Not found. Use POST /generate, POST /save, GET /s/<id> or GET /health." }));
 });
 
 server.listen(PORT, () => {
