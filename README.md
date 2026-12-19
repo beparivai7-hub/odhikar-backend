@@ -34,11 +34,11 @@ Render-এ নতুন Web Service → এই `backend` ফোল্ডার�
 Environment-এ `BOT_TOKEN` ঘরে টোকেন বসানো।
 সার্ভার চালু হলে তার ঠিকানা হবে যেমন `https://mimbar-app-store.onrender.com`
 
-তারপর webhook জোড়া লাগানো (একবার, ব্রাউজারে এই ঠিকানা খুললেই হবে,
-`<TOKEN>` আর `<SECRET>` বদলে):
-```
-https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://mimbar-app-store.onrender.com/webhook&secret_token=<SECRET>&allowed_updates=["channel_post"]
-```
+webhook হাতে জোড়া লাগাতে হয় না: সার্ভার চালু হলেই নিজে Telegram-এ
+`setWebhook` করে দেয় (`RENDER_EXTERNAL_URL` + `/webhook`, secret থাকলে
+সহ, শুধু `channel_post`)। যাচাই: `https://mimbar-app-store.onrender.com/health`
+— `"webhook": "set"` মানে বসে গেছে, `"no_token"` মানে BOT_TOKEN বসানো হয়নি,
+`"failed"` মানে চেষ্টা ব্যর্থ (পরের restart-এ আবার চেষ্টা হবে)।
 
 এরপর প্রথম APK চ্যানেলে পাঠালেই বট চ্যানেলে জানিয়ে দেবে চ্যানেল ID কত —
 সেটা Render-এর `CHANNEL_ID` ঘরে বসিয়ে দিলে সার্ভার restart হলেও

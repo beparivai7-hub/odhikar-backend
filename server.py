@@ -26,6 +26,7 @@ import json
 import os
 import re
 import threading
+import time
 import urllib.request
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -43,6 +44,8 @@ MAPPING_MARKER = "#mimbar-app-store-mapping"
 # app_id -> {"file_id":..., "file_name":..., "version_note":...}
 APPS = {}
 LOCK = threading.Lock()
+# webhook অবস্থা (গোপন কিছু নয়) — /health-এ দেখা যায়, যাচাইয়ের জন্য
+WEBHOOK_STATE = {"status": "pending"}
 
 
 def tg(method, payload=None, timeout=30):
@@ -73,6 +76,41 @@ def save_mapping_to_pin(chat_id):
         tg("pinChatMessage", {"chat_id": chat_id,
                               "message_id": msg["message_id"],
                               "disable_notification": True})
+
+
+def set_webhook_on_startup():
+    """চালু হলেই Telegram-এ webhook নিজে বসিয়ে দেয় — হাতে URL খুলতে হয় না।
+    BOT_TOKEN না থাকলে কিছু করে না; ব্যর্থ হলে শুধু log, সার্ভার থামে না।
+    টোকেন/secret কখনো log-এ লেখা হয় না।"""
+    if not BOT_TOKEN:
+        WEBHOOK_STATE["status"] = "no_token"
+        print("webhook: BOT_TOKEN নেই, setWebhook করা হয়নি", flush=True)
+        return
+    base = (os.environ.get("RENDER_EXTERNAL_URL", "").strip()
+            or "https://mimbar-app-store.onrender.com").rstrip("/")
+    payload = {"url": base + "/webhook",
+               "allowed_updates": ["channel_post"]}
+    if WEBHOOK_SECRET:
+        payload["secret_token"] = WEBHOOK_SECRET
+    for attempt in range(1, 4):
+        try:
+            result = tg("setWebhook", payload, timeout=30)
+        except Exception:
+            result = None
+        if result:
+            # সত্যিই বসেছে কিনা getWebhookInfo দিয়ে মিলিয়ে দেখে (URL শুধু)
+            info = tg("getWebhookInfo", {}, timeout=30) or {}
+            ok = info.get("url") == payload["url"]
+            WEBHOOK_STATE["status"] = "set" if ok else "set_unverified"
+            print(f"webhook: setWebhook সফল ({payload['url']}), "
+                  f"getWebhookInfo মিলেছে: {ok}", flush=True)
+            return
+        print(f"webhook: setWebhook ব্যর্থ (চেষ্টা {attempt}/3)", flush=True)
+        if attempt < 3:
+            time.sleep(10)
+    WEBHOOK_STATE["status"] = "failed"
+    print("webhook: setWebhook শেষ পর্যন্ত ব্যর্থ — সার্ভার চলতে থাকবে, "
+          "পরের restart-এ আবার চেষ্টা হবে", flush=True)
 
 
 def load_mapping_from_pin():
@@ -144,7 +182,8 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/health"):
             with LOCK:
                 apps = sorted(APPS.keys())
-            return self._send_json(200, {"ok": True, "apps": apps})
+            return self._send_json(200, {"ok": True, "apps": apps,
+                                         "webhook": WEBHOOK_STATE["status"]})
         if path.startswith("/dl/"):
             return self._download(path[len("/dl/"):].strip("/"))
         return self._send_json(404, {"ok": False, "error": "not found"})
@@ -211,6 +250,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    # webhook বসানো আলাদা thread-এ — Telegram ধীর/ব্যর্থ হলেও সার্ভার চালু আটকায় না
+    threading.Thread(target=set_webhook_on_startup, daemon=True).start()
     load_mapping_from_pin()
     print(f"মিম্বার অ্যাপ স্টোর সার্ভার চলছে, পোর্ট {PORT}, "
           f"অ্যাপ: {sorted(APPS.keys())}")
