@@ -230,6 +230,40 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             upstream.close()
 
+    def do_HEAD(self):
+        # HEAD: শুধু headers, ফাইল নামে না — link checker / browser probe-এ
+        # 501 না দিয়ে সঠিক অবস্থা জানায়।
+        path = unquote(self.path.split("?")[0])
+        if path in ("/", "/health"):
+            body_len = 0
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(body_len))
+            self.end_headers()
+            return
+        if path.startswith("/dl/"):
+            app_id = path[len("/dl/"):].strip("/")
+            with LOCK:
+                entry = APPS.get(app_id)
+            if not entry:
+                self.send_response(404)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            file_name = entry.get("file_name") or (app_id + ".apk")
+            self.send_response(200)
+            self.send_header("Content-Type",
+                             "application/vnd.android.package-archive")
+            self.send_header(
+                "Content-Disposition",
+                "attachment; filename*=UTF-8''" + quote(file_name),
+            )
+            self.end_headers()
+            return
+        self.send_response(404)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_POST(self):
         path = self.path.split("?")[0]
         if path != "/webhook":
