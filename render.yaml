@@ -1,10 +1,16 @@
+# Render-এ এক ক্লিকে ডিপ্লয়ের জন্য (Blueprint)
 services:
   - type: web
-    name: odhikar-backend
-    env: node
+    name: mimbar-app-store
+    runtime: python
     plan: free
-    buildCommand: echo "no build needed"
-    startCommand: node server.js
+    buildCommand: "true"
+    startCommand: "python3 server.py"
+    healthCheckPath: /health
     envVars:
-      - key: GEMINI_API_KEY
-        sync: false
+      - key: BOT_TOKEN
+        sync: false   # Render-এর পেজে নিজে বসাতে হবে (গোপন)
+      - key: CHANNEL_ID
+        sync: false   # প্রথম APK পাঠানোর পর চ্যানেলে বট জানিয়ে দেবে, তখন বসালেই হবে
+      - key: WEBHOOK_SECRET
+        generateValue: true
