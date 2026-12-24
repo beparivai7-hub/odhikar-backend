@@ -16,11 +16,13 @@
 পরিবেশ ভ্যারিয়েবল (Render-এ বসাতে হবে):
   BOT_TOKEN       (আবশ্যক) BotFather থেকে পাওয়া স্টোর-বটের টোকেন
   CHANNEL_ID      (ঐচ্ছিক) প্রাইভেট চ্যানেলের সংখ্যা-ID; না দিলে যেকোনো চ্যানেল পোস্ট নেবে
-  WEBHOOK_SECRET  (ঐচ্ছিক) webhook যাচাইয়ের গোপন শব্দ
+  WEBHOOK_SECRET  (আবশ্যক) webhook যাচাইয়ের গোপন শব্দ — না থাকলে webhook বন্ধ (403)
   PORT            Render নিজে দেয়
 
 সীমা: Telegram Bot API দিয়ে getFile সর্বোচ্চ 20 MB ফাইলের জন্য কাজ করে।
-APK এর চেয়ে বড় হলে এই পথ চলবে না — তখন আলাদা ব্যবস্থা লাগবে।
+APK বড় হলে দুই ভাগে পাঠাতে হবে, ক্যাপশনে #app-id-part1of2 ও
+#app-id-part2of2 — সার্ভার দুই ভাগ জোড়া দিয়ে এক APK হিসেবে নামিয়ে দেয়।
+স্টোরেজ Telegram-এই থাকে (জুরি, ২৪ ডিসেম্বর ২০২৬)।
 """
 import json
 import os
@@ -85,6 +87,10 @@ def set_webhook_on_startup():
     if not BOT_TOKEN:
         WEBHOOK_STATE["status"] = "no_token"
         print("webhook: BOT_TOKEN নেই, setWebhook করা হয়নি", flush=True)
+        return
+    if not WEBHOOK_SECRET:
+        WEBHOOK_STATE["status"] = "no_webhook_secret"
+        print("webhook: WEBHOOK_SECRET নেই, setWebhook করা হয়নি (আবশ্যক)", flush=True)
         return
     base = (os.environ.get("RENDER_EXTERNAL_URL", "").strip()
             or "https://mimbar-app-store.onrender.com").rstrip("/")
@@ -152,10 +158,61 @@ def handle_channel_post(post):
         })
         return
     app_id = m.group(1)
+    # বড় APK দুই ভাগে: #deen-shikkha-part1of2 / #deen-shikkha-part2of2
+    part_m = re.match(r"(.+)-part(\d+)of(\d+)$", app_id)
+    if part_m:
+        base_id, idx, total = part_m.group(1), int(part_m.group(2)), int(part_m.group(3))
+        with LOCK:
+            entry = APPS.get(base_id) or {}
+            parts = entry.get("parts") or [None] * total
+            if len(parts) != total:
+                parts = [None] * total
+            parts[idx - 1] = {"file_id": doc["file_id"],
+                              "file_size": doc.get("file_size") or 0}
+            entry["parts"] = parts
+            entry.pop("file_id", None)
+            entry["caption"] = caption
+            name = (doc.get("file_name") or (base_id + ".apk"))
+            entry["file_name"] = re.sub(r"\.part\d+of\d+$", "", name)
+            APPS[base_id] = entry
+            ready = all(parts)
+        save_mapping_to_pin(chat_id)
+        tg("sendMessage", {
+            "chat_id": chat_id,
+            "text": (f"✅ {base_id} আপডেট হয়েছে (দুই ভাগ জোড়া)। ডাউনলোড লিংক: /dl/{base_id} "
+                     f"(চ্যানেল ID: {chat_id})" if ready else
+                     f"📦 {base_id}-এর {idx}/{total} ভাগ পেয়েছি, বাকি ভাগ পাঠান।"),
+        })
+        return
+    file_size = doc.get("file_size") or 0
+    # Bot API দিয়ে 20 MB-এর বড় ফাইল নামানো যায় না। এমন ফাইল এলে
+    # আগের প্রস্তুত দুই-ভাগের সংস্করণ নষ্ট করা হবে না।
+    if file_size > 20 * 1024 * 1024:
+        with LOCK:
+            existing = APPS.get(app_id) or {}
+            ready_parts = bool(existing.get("parts")) and all(existing["parts"])
+            if not ready_parts:
+                APPS[app_id] = {
+                    "file_id": doc["file_id"],
+                    "file_size": file_size,
+                    "file_name": doc.get("file_name") or (app_id + ".apk"),
+                    "caption": caption,
+                }
+        if not ready_parts:
+            save_mapping_to_pin(chat_id)
+        tg("sendMessage", {
+            "chat_id": chat_id,
+            "text": (f"⚠️ {app_id}-এর ফাইলটি 20 MB-এর বেশি, তাই Bot API দিয়ে "
+                     "সরাসরি নামানো যাবে না। একই APK দুই ভাগে পাঠান: "
+                     f"#{app_id}-part1of2 এবং #{app_id}-part2of2।"),
+        })
+        return
     with LOCK:
         APPS[app_id] = {
             "file_id": doc["file_id"],
+            "file_size": file_size,
             "file_name": doc.get("file_name") or (app_id + ".apk"),
+            "caption": caption,
         }
     save_mapping_to_pin(chat_id)
     tg("sendMessage", {
@@ -182,7 +239,24 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/health"):
             with LOCK:
                 apps = sorted(APPS.keys())
+                details = {}
+                for app_id in apps:
+                    entry = APPS.get(app_id) or {}
+                    parts = entry.get("parts") or []
+                    ready = (bool(parts) and all(parts)) or (
+                        bool(entry.get("file_id")) and
+                        (entry.get("file_size") or 0) <= 20 * 1024 * 1024)
+                    details[app_id] = {
+                        "ready": ready,
+                        "parts": len([x for x in parts if x]),
+                        "total_size": (
+                            sum((x or {}).get("file_size") or 0 for x in parts)
+                            if parts else entry.get("file_size") or 0),
+                        "file_name": entry.get("file_name") or "",
+                        "caption": entry.get("caption") or "",
+                    }
             return self._send_json(200, {"ok": True, "apps": apps,
+                                         "details": details,
                                          "webhook": WEBHOOK_STATE["status"]})
         if path.startswith("/dl/"):
             return self._download(path[len("/dl/"):].strip("/"))
@@ -190,24 +264,32 @@ class Handler(BaseHTTPRequestHandler):
 
     def _download(self, app_id):
         with LOCK:
-            entry = APPS.get(app_id)
+            entry = dict(APPS.get(app_id) or {})
         if not entry:
             return self._send_json(404, {
                 "ok": False,
                 "error": "এই অ্যাপের ফাইল এখনো যোগ হয়নি",
                 "app": app_id,
             })
-        info = tg("getFile", {"file_id": entry["file_id"]})
-        if not info or not info.get("file_path"):
-            return self._send_json(502, {
-                "ok": False,
-                "error": "ফাইল আনা যাচ্ছে না (20 MB-এর বেশি হলে Bot API দিয়ে নামে না)",
-            })
-        url = FILE_API.format(token=BOT_TOKEN, path=info["file_path"])
-        try:
-            upstream = urllib.request.urlopen(url, timeout=60)
-        except Exception:
-            return self._send_json(502, {"ok": False, "error": "ডাউনলোড ব্যর্থ"})
+        # এক ফাইল, অথবা দুই ভাগ জোড়া দিয়ে (প্রতি ভাগ 20 MB-এর নিচে)
+        if entry.get("parts"):
+            if not all(entry["parts"]):
+                return self._send_json(502, {
+                    "ok": False, "error": "APK-র সব ভাগ এখনো আসেনি"})
+            file_ids = [p["file_id"] for p in entry["parts"]]
+            total_size = sum(p.get("file_size") or 0 for p in entry["parts"])
+        else:
+            file_ids = [entry["file_id"]]
+            total_size = entry.get("file_size") or 0
+        urls = []
+        for fid in file_ids:
+            info = tg("getFile", {"file_id": fid})
+            if not info or not info.get("file_path"):
+                return self._send_json(502, {
+                    "ok": False,
+                    "error": "ফাইল আনা যাচ্ছে না (20 MB-এর বেশি হলে Bot API দিয়ে নামে না)",
+                })
+            urls.append(FILE_API.format(token=BOT_TOKEN, path=info["file_path"]))
         file_name = entry.get("file_name") or (app_id + ".apk")
         self.send_response(200)
         self.send_header("Content-Type", "application/vnd.android.package-archive")
@@ -215,20 +297,24 @@ class Handler(BaseHTTPRequestHandler):
             "Content-Disposition",
             "attachment; filename*=UTF-8''" + quote(file_name),
         )
-        length = upstream.headers.get("Content-Length")
-        if length:
-            self.send_header("Content-Length", length)
+        if total_size:
+            self.send_header("Content-Length", str(total_size))
         self.end_headers()
-        try:
-            while True:
-                chunk = upstream.read(64 * 1024)
-                if not chunk:
-                    break
-                self.wfile.write(chunk)
-        except Exception:
-            pass
-        finally:
-            upstream.close()
+        for url in urls:
+            try:
+                upstream = urllib.request.urlopen(url, timeout=60)
+            except Exception:
+                return
+            try:
+                while True:
+                    chunk = upstream.read(64 * 1024)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+            except Exception:
+                return
+            finally:
+                upstream.close()
 
     def do_HEAD(self):
         # HEAD: শুধু headers, ফাইল নামে না — link checker / browser probe-এ
@@ -244,9 +330,18 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/dl/"):
             app_id = path[len("/dl/"):].strip("/")
             with LOCK:
-                entry = APPS.get(app_id)
+                entry = dict(APPS.get(app_id) or {})
             if not entry:
                 self.send_response(404)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            parts = entry.get("parts") or []
+            ready = (bool(parts) and all(parts)) or (
+                bool(entry.get("file_id")) and
+                (entry.get("file_size") or 0) <= 20 * 1024 * 1024)
+            if not ready:
+                self.send_response(502)
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
@@ -268,7 +363,8 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path != "/webhook":
             return self._send_json(404, {"ok": False})
-        if WEBHOOK_SECRET and \
+        # WEBHOOK_SECRET বাধ্যতামূলক: না থাকলে বা না মিললে webhook বন্ধ
+        if not WEBHOOK_SECRET or \
                 self.headers.get("X-Telegram-Bot-Api-Secret-Token") != WEBHOOK_SECRET:
             return self._send_json(403, {"ok": False})
         try:
