@@ -1,10 +1,14 @@
 services:
   - type: web
-    name: odhikar-backend
-    env: node
+    name: ammur-almari
+    runtime: node
     plan: free
-    buildCommand: echo "no build needed"
-    startCommand: node server.js
+    buildCommand: npm install
+    startCommand: npm start
     envVars:
       - key: GEMINI_API_KEY
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
         sync: false
