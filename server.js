@@ -98,7 +98,7 @@ async function sendOrderToTelegram(o) {
     '\nপরিমাণ: ' + o.qty + '\nদাম: ৳' + o.price + ' (ডেলিভারি চার্জ আলাদা)' +
     (o.note ? '\nনোট: ' + o.note : '');
   const payload = { chat_id: chatId, text };
-  const threadId = process.env.TELEGRAM_THREAD_ID;
+  const threadId = process.env.TELEGRAM_THREAD_ID || '20585'; // আম্মুর আলমারি অর্ডার টপিক
   if (threadId) payload.message_thread_id = Number(threadId);
   const res = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
     method: 'POST',
@@ -168,7 +168,7 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         ai: !!process.env.GEMINI_API_KEY,
         telegram: !!(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
-        thread: !!process.env.TELEGRAM_THREAD_ID
+        thread: true
       });
     }
 
