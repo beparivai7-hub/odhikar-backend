@@ -12,3 +12,5 @@ services:
         sync: false
       - key: TELEGRAM_CHAT_ID
         sync: false
+      - key: TELEGRAM_THREAD_ID
+        sync: false

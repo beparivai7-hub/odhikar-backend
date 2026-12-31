@@ -1,5 +1,6 @@
-// আম্মুর আলমারি — Render সার্ভার
-// env: GEMINI_API_KEY (AI Studio), TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+// আম্মুর আলমারি — Render সার্ভার (শুধু পেছনের কাজ: AI চ্যাট + অর্ডার Telegram-এ)
+// ওয়েবসাইট Blogger-এ: https://ammuralmari.blogspot.com
+// env: GEMINI_API_KEY (AI Studio), TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, TELEGRAM_THREAD_ID (টপিক, ঐচ্ছিক)
 // কোনো চাবি/টোকেন কোডে নেই, সব Render-এর Environment-এ বসবে।
 const http = require('http');
 const fs = require('fs');
@@ -96,10 +97,13 @@ async function sendOrderToTelegram(o) {
     'প্রোডাক্ট: ' + o.product + '\nসাইজ: ' + o.size + '\nরং: ' + o.color +
     '\nপরিমাণ: ' + o.qty + '\nদাম: ৳' + o.price + ' (ডেলিভারি চার্জ আলাদা)' +
     (o.note ? '\nনোট: ' + o.note : '');
+  const payload = { chat_id: chatId, text };
+  const threadId = process.env.TELEGRAM_THREAD_ID;
+  if (threadId) payload.message_thread_id = Number(threadId);
   const res = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: chatId, text })
+    body: JSON.stringify(payload)
   });
   return res.ok;
 }
@@ -113,8 +117,22 @@ function readBody(req) {
   });
 }
 
-function sendJson(res, code, obj) {
-  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
+// CORS: ওয়েবসাইট Blogger-এ, তাই blogspot থেকে /api/chat ও /api/order ডাকতে দিতে হবে।
+// শুধু আম্মুর আলমারির blogspot ঠিকানা (দেশভেদে blogspot ডোমেইন বদলায়) অনুমতি পাবে।
+function corsHeaders(req) {
+  const origin = req.headers.origin || '';
+  if (!/^https:\/\/ammuralmari\.blogspot\.[a-z]+(\.[a-z]+)?$/.test(origin)) return {};
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Max-Age': '86400',
+    'Vary': 'Origin'
+  };
+}
+
+function sendJson(req, res, code, obj) {
+  res.writeHead(code, Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, corsHeaders(req)));
   res.end(JSON.stringify(obj));
 }
 
@@ -122,29 +140,35 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
 
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, corsHeaders(req));
+      return res.end();
+    }
+
     if (req.method === 'POST' && url.pathname === '/api/chat') {
       const { message } = JSON.parse(await readBody(req) || '{}');
-      if (!message || typeof message !== 'string') return sendJson(res, 400, { reply: 'প্রশ্ন লিখুন।' });
+      if (!message || typeof message !== 'string') return sendJson(req, res, 400, { reply: 'প্রশ্ন লিখুন।' });
       let reply = null;
       try { reply = await geminiReply(message.slice(0, 1000)); } catch (e) { reply = null; }
-      return sendJson(res, 200, { reply: reply || fallbackReply(message), ai: !!reply });
+      return sendJson(req, res, 200, { reply: reply || fallbackReply(message), ai: !!reply });
     }
 
     if (req.method === 'POST' && url.pathname === '/api/order') {
       const o = JSON.parse(await readBody(req) || '{}');
       if (!o.name || !o.mobile || !o.address || !o.product)
-        return sendJson(res, 400, { ok: false, error: 'নাম, মোবাইল, ঠিকানা লাগবে' });
+        return sendJson(req, res, 400, { ok: false, error: 'নাম, মোবাইল, ঠিকানা লাগবে' });
       let sent = false;
       try { sent = await sendOrderToTelegram(o); } catch (e) { sent = false; }
       // Telegram সেট না থাকলে অর্ডার সফল বলা যাবে না, কাস্টমারকে বিকল্প পথ দেখানো হবে
-      return sendJson(res, sent ? 200 : 503, { ok: sent });
+      return sendJson(req, res, sent ? 200 : 503, { ok: sent });
     }
 
     if (req.method === 'GET' && url.pathname === '/health') {
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: true,
         ai: !!process.env.GEMINI_API_KEY,
-        telegram: !!(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID)
+        telegram: !!(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
+        thread: !!process.env.TELEGRAM_THREAD_ID
       });
     }
 
@@ -158,7 +182,7 @@ const server = http.createServer(async (req, res) => {
       res.end(data);
     });
   } catch (e) {
-    sendJson(res, 500, { ok: false, error: 'সার্ভার সমস্যা' });
+    sendJson(req, res, 500, { ok: false, error: 'সার্ভার সমস্যা' });
   }
 });
 
