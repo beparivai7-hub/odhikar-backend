@@ -33,17 +33,17 @@ header p{margin:6px 0 0;opacity:.92;font-size:15px}
 .cats{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:16px 0 4px}
 .cats button{background:#fff;border:1px solid #c49a4a;border-radius:999px;padding:7px 16px;font-size:14px;color:#3a2622}
 .cats button.on{background:#5c1a2a;color:#fff;border-color:#5c1a2a}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;padding:16px 0 24px}
-.card{background:#fff;border:1px solid #e8dcc4;border-radius:16px;overflow:hidden;text-align:left;padding:0;width:100%;box-shadow:0 2px 8px rgba(92,26,42,.06)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:16px;padding:18px 0 28px}
+.card{background:#fff;border:1px solid #e8dcc4;border-radius:18px;overflow:hidden;text-align:left;padding:0;width:100%;box-shadow:0 3px 12px rgba(92,26,42,.08);display:flex;flex-direction:column}
 .card:active{transform:scale(.985)}
-.thumb{height:170px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#f3e8d2}
+.thumb{height:205px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#f3e8d2}
 .thumb img{width:100%;height:100%;object-fit:contain;display:block}
-.cardbody{padding:12px 14px 14px}
-.cardbody .nm{font-weight:600;font-size:16px;line-height:1.35}
-.price{color:#5c1a2a;font-weight:700;font-size:19px;margin-top:4px}
+.cardbody{padding:13px 14px 15px;display:flex;flex-direction:column;flex:1}
+.cardbody .nm{font-weight:600;font-size:16px;line-height:1.4;min-height:45px}
+.price{color:#5c1a2a;font-weight:700;font-size:22px;margin-top:5px}
 .note{font-size:13px;color:#7a6558}
-.smallorder{margin-top:10px;width:100%;background:#5c1a2a;color:#fff;border-radius:10px;padding:10px;font-size:15px;font-weight:700}
-.badge{display:inline-block;background:#f3e8d2;color:#5c1a2a;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;margin-top:6px}
+.smallorder{margin-top:auto;width:100%;background:#5c1a2a;color:#fff;border-radius:10px;padding:10px;font-size:15px;font-weight:700}
+.badge{display:inline-block;margin-bottom:11px;background:#f3e8d2;color:#5c1a2a;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;margin-top:6px}
 .detailimg{height:min(52vh,440px);display:flex;align-items:center;justify-content:center;overflow:hidden;background:#f3e8d2}
 .detailimg img{width:100%;height:100%;object-fit:contain;display:block}
 .dprice{color:#5c1a2a;font-weight:700;font-size:28px;margin:6px 0 2px}
@@ -58,7 +58,7 @@ label{display:block;margin:16px 0 8px;font-weight:600;font-size:15px}
 .qtynum{font-size:20px;font-weight:700;min-width:28px;text-align:center}
 .bigorder{position:fixed;left:0;right:0;bottom:0;z-index:60;background:#fff;border-top:1px solid #e8dcc4;padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
 .bigorder button{width:100%;background:#5c1a2a;color:#fff;font-size:19px;font-weight:700;padding:16px;border-radius:14px}
-.padbottom{padding-bottom:104px}
+.padbottom{padding-bottom:128px}
 .box{background:#fff;border:1px solid #e8dcc4;border-radius:16px;padding:18px}
 .field{width:100%;padding:13px 14px;border:1.5px solid #d8c8a8;border-radius:12px;font-size:16px;background:#fffdf8;outline:none}
 .field:focus{border-color:#5c1a2a}
@@ -82,7 +82,7 @@ footer a{color:#5c1a2a}
 #chatlog{height:240px;overflow-y:auto;padding:12px;font-size:14px}
 .empty{text-align:center;color:#7a6558;padding:36px 16px;font-size:16px}
 @keyframes headlive{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
-.contactrow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:4px 0 8px}.contactrow a{text-decoration:none;font-weight:700;border-radius:999px;padding:10px 18px;font-size:15px}.c-ms{background:#5c1a2a;color:#fff}.c-wa{background:#1faa55;color:#fff}.c-call{background:#fff;color:#5c1a2a;border:2px solid #5c1a2a}
+.footcontact{display:inline-block;margin:8px 0 4px;font-size:13px}.footcontact a{color:#5c1a2a;font-weight:600;text-decoration:none}
 </style>
 </head>
 <body>
@@ -95,11 +95,10 @@ footer a{color:#5c1a2a}
 </header>
 <div class="wrap">
 <div class="cats" id="cats"></div>
-<div class="contactrow"><a class="c-ms" href="https://m.me/Nafhalifestyle">Messenger-এ যোগাযোগ</a><a class="c-wa" href="https://wa.me/8801623902316">WhatsApp</a><a class="c-call" href="tel:+8801623902316">কল: 01623902316</a></div>
 <div class="grid" id="products"></div>
 <div class="empty" id="empty" style="display:none">এই নামে কোনো প্রোডাক্ট পাওয়া যায়নি। অন্য নামে খুঁজুন, অথবা কল করুন 01623902316</div>
 </div>
-<footer>আম্মুর আলমারি | অর্ডারের জন্য মেসেজ করুন<br><a href="https://www.facebook.com/Nafhalifestyle">Facebook Page</a> | কল: 01623902316</footer>
+<footer>আম্মুর আলমারি | পণ্য হাতে পেয়ে টাকা, সারা দেশে ক্যাশ অন ডেলিভারি<br><span class="footcontact"><a href="https://wa.me/8801623902316">WhatsApp-এ মেসেজ করুন</a> · <a href="https://m.me/Nafhalifestyle">Messenger-এ মেসেজ করুন</a> · <a href="tel:+8801623902316">কল করুন: 01623902316</a></span><br><a href="https://www.facebook.com/Nafhalifestyle">Facebook Page</a></footer>
 </div>
 
 <!-- ===== প্রোডাক্ট বিস্তারিত স্ক্রিন ===== -->
@@ -122,7 +121,7 @@ footer a{color:#5c1a2a}
 <button class="qtybtn" onclick="chgQty(1)">+</button>
 </div>
 </div>
-<div class="bigorder"><button onclick="goOrder()">এখনই অর্ডার করুন</button></div>
+<div class="bigorder"><button onclick="goOrder()">এখনই অর্ডার করুন</button><div class="note" style="text-align:center;margin-top:7px">পণ্য হাতে পেয়ে টাকা দিন · সারা দেশে ক্যাশ অন ডেলিভারি</div></div>
 </div>
 
 <!-- ===== অর্ডার স্ক্রিন ===== -->
@@ -261,8 +260,8 @@ function renderGrid(){
       + '<div class="cardbody"><div class="nm" onclick="openDetail('+i+')" style="cursor:pointer">'+p.name+'</div>'
       + '<div class="price">'+taka(p.price)+'</div>'
       + '<div class="note">ডেলিভারি চার্জ আলাদা</div>'
-      + '<span class="badge">ক্যাশ অন ডেলিভারি</span>'
-      + '<button class="smallorder" onclick="quickOrder('+i+')">অর্ডার করুন</button></div></div>';
+      + '<span class="badge">পণ্য হাতে পেয়ে টাকা</span>'
+      + '<button class="smallorder" onclick="quickOrder('+i+')">এখনই অর্ডার করুন</button></div></div>';
   });
   document.getElementById('products').innerHTML = html;
   document.getElementById('empty').style.display = shown ? 'none' : 'block';
