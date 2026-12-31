@@ -70,9 +70,14 @@ let lastAiError = '';
 async function geminiReply(message) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) { lastAiError = 'no-key'; return null; }
-  const models = process.env.GEMINI_MODEL
-    ? [process.env.GEMINI_MODEL]
-    : ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite', 'gemini-1.5-flash'];
+  // ডিসেম্বর ২০২৬: gemini-2.5-flash/2.0-flash নতুন ব্যবহারকারীর জন্য 404 দেয়।
+  // বর্তমান মডেল: gemini-3.5-flash-lite (প্রধান), gemini-3.8-flash, gemini-2.5-flash-lite।
+  const models = [...new Set([
+    process.env.GEMINI_MODEL,
+    'gemini-3.5-flash-lite',
+    'gemini-3.8-flash',
+    'gemini-2.5-flash-lite'
+  ].filter(Boolean))];
   for (const model of models) {
     try {
       const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent';
@@ -82,10 +87,14 @@ async function geminiReply(message) {
         body: JSON.stringify({
           system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
           contents: [{ role: 'user', parts: [{ text: message }] }],
-          generationConfig: { temperature: 0.6, maxOutputTokens: 400 }
+          generationConfig: { maxOutputTokens: 1024 }
         })
       });
-      if (!res.ok) { lastAiError = model + ' HTTP ' + res.status; continue; }
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        lastAiError = model + ' HTTP ' + res.status + ' ' + errText.slice(0, 300);
+        continue;
+      }
       const data = await res.json();
       const text = data && data.candidates && data.candidates[0] &&
         data.candidates[0].content && data.candidates[0].content.parts &&
