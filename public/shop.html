@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>দোকান</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,'Hind Siliguri',sans-serif;background:#f8f5ee;color:#1c2420}
+header{color:#fff;text-align:center;padding:26px 14px 20px}
+header h1{margin:0;font-size:25px}
+header p{margin:5px 0 0;opacity:.92;font-size:13.5px}
+.wrap{max-width:640px;margin:0 auto;padding:14px 12px 110px}
+.chips{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}
+.chips button{padding:8px 15px;border-radius:999px;border:1px solid #d8d2c0;background:#fff;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit}
+.chips button.sel{color:#fff}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+.card{background:#fff;border:1px solid #e6e0d0;border-radius:14px;overflow:hidden}
+.card img{width:100%;height:140px;object-fit:cover;display:block;background:#eee}
+.noimg{height:140px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;padding:10px;text-align:center}
+.card .body{padding:10px}
+.card b{font-size:14.5px;line-height:1.45;display:block}
+.price{font-size:16px;font-weight:800;margin-top:4px}
+.old{color:#b3261e;text-decoration:line-through;font-size:13px;margin-left:5px}
+.badge{display:inline-block;background:#b3261e;color:#fff;font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;margin-left:5px}
+.btn{width:100%;border:0;border-radius:10px;padding:11px;font-size:14.5px;font-weight:700;color:#fff;cursor:pointer;margin-top:9px;font-family:inherit}
+.btn:disabled{background:#b9b3a2;cursor:not-allowed}
+.stockout{color:#b3261e;font-weight:700;font-size:12.5px;margin-top:5px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:20}
+.modal.open{display:flex}
+.sheet{background:#fff;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px}
+.sheet img{width:100%;height:230px;object-fit:cover;border-radius:12px}
+label{display:block;font-size:13px;font-weight:600;margin:11px 0 4px}
+input,textarea{width:100%;padding:11px;border:1px solid #cfc9b8;border-radius:10px;font-size:15px;font-family:inherit}
+.err{color:#b3261e;font-size:13.5px;margin-top:8px;min-height:18px}
+.mut{color:#5c6a62;font-size:13px;line-height:1.65}
+.fabs{position:fixed;right:14px;bottom:16px;display:flex;flex-direction:column;gap:9px;z-index:15}
+.fabs a{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;text-decoration:none;font-weight:800;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.success{text-align:center;padding:20px 6px}
+.tick{width:66px;height:66px;border-radius:50%;background:#1f8a4c;color:#fff;font-size:34px;display:flex;align-items:center;justify-content:center;margin:0 auto 12px}
+.consent{display:flex;gap:9px;align-items:flex-start;background:#fbf9f3;border:1px solid #e6e0d0;border-radius:11px;padding:11px;margin-top:12px;font-size:13px;line-height:1.65}
+.consent input{width:auto;margin-top:4px;transform:scale(1.25)}
+</style>
+</head>
+<body>
+<header id="hdr"><h1 id="shopName">দোকান</h1><p>পণ্য হাতে পেয়ে টাকা · সারা দেশে ক্যাশ অন ডেলিভারি</p></header>
+<div class="wrap">
+  <div class="chips" id="chips"></div>
+  <div class="grid" id="grid"></div>
+  <p class="mut" id="empty" style="display:none;text-align:center;padding:30px 0">এখনো কোনো পণ্য ওঠেনি।</p>
+</div>
+<div class="fabs" id="fabs"></div>
+
+<div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const bn=n=>String(n).replace(/\d/g,d=>'০১২৩৪৫৬৭৮৯'[d]).replace(/\B(?=(\d{3})+(?!\d))/g,',');
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const slug=location.pathname.split('/').pop();
+let shop=null,products=[],filter='সব',current=null;
+async function api(path,opts){
+  const r=await fetch(path,Object.assign({headers:{'Content-Type':'application/json'}},opts||{}));
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.error||'সমস্যা হয়েছে');
+  return j;
+}
+async function init(){
+  try{
+    const data=await api('/api/shop/'+slug);
+    shop=data.shop;products=data.products;
+    document.title=shop.name;
+    $('shopName').textContent=shop.name;
+    $('hdr').style.background=`linear-gradient(130deg,${shop.theme.c1},${shop.theme.c2})`;
+    const fabs=[];
+    if(shop.whatsapp)fabs.push(`<a href="https://wa.me/${esc(shop.whatsapp.replace(/\D/g,''))}" target="_blank" rel="noopener" style="background:#25a35a">WA</a>`);
+    if(shop.phone)fabs.push(`<a href="tel:${esc(shop.phone)}" style="background:${shop.theme.c1}">কল</a>`);
+    $('fabs').innerHTML=fabs.join('');
+    renderChips();renderGrid();
+  }catch(e){
+    $('grid').innerHTML='';$('empty').style.display='block';$('empty').textContent=e.message;
+  }
+}
+function renderChips(){
+  const cats=['সব',...new Set(products.map(p=>p.section||p.category).filter(Boolean))];
+  if(cats.length<2){$('chips').innerHTML='';return;}
+  $('chips').innerHTML=cats.map(c=>`<button class="${filter===c?'sel':''}" style="${filter===c?`background:${shop.theme.c1};border-color:${shop.theme.c1}`:''}" onclick="setFilter('${esc(c)}')">${esc(c)}</button>`).join('');
+}
+window.setFilter=c=>{filter=c;renderChips();renderGrid();};
+function renderGrid(){
+  const list=products.filter(p=>filter==='সব'||(p.section||p.category)===filter);
+  $('empty').style.display=list.length?'none':'block';
+  $('grid').innerHTML=list.map(p=>`
+    <div class="card">
+      ${p.image?`<img src="${p.image}" alt="">`:`<div class="noimg" style="background:linear-gradient(130deg,${shop.theme.c1},${shop.theme.c2})">${esc(p.name)}</div>`}
+      <div class="body"><b>${esc(p.name)}</b>
+        <div class="price" style="color:${shop.theme.c1}">${bn(p.price)} টাকা${p.oldPrice>p.price?`<span class="old">${bn(p.oldPrice)}</span><span class="badge">${bn(Math.round((1-p.price/p.oldPrice)*100))}% ছাড়</span>`:''}</div>
+        ${p.inStock?'':'<div class="stockout">স্টক শেষ</div>'}
+        <button class="btn" style="background:${shop.theme.c1}" ${p.inStock?'':'disabled'} onclick="openProduct('${p.id}')">${p.inStock?'অর্ডার করুন':'স্টক শেষ'}</button>
+      </div>
+    </div>`).join('');
+}
+window.openProduct=id=>{
+  current=products.find(p=>p.id===id);if(!current)return;
+  const p=current;
+  $('sheet').innerHTML=`
+    ${p.image?`<img src="${p.image}" alt="">`:''}
+    <h3 style="margin:12px 0 4px">${esc(p.name)}</h3>
+    <div class="price" style="color:${shop.theme.c1}">${bn(p.price)} টাকা${p.oldPrice>p.price?`<span class="old">${bn(p.oldPrice)}</span>`:''}</div>
+    ${p.desc?`<p class="mut">${esc(p.desc)}</p>`:''}
+    <p class="mut">ডেলিভারি চার্জ: ${bn(shop.deliveryCharge)} টাকা · পণ্য হাতে পেয়ে টাকা দেবেন</p>
+    <label>আপনার নাম</label><input id="oName" autocomplete="name">
+    <label>মোবাইল নম্বর</label><input id="oMobile" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX">
+    <label>ঠিকানা</label><textarea id="oAddress" rows="2" placeholder="বাসা/হোল্ডিং, রোড, এলাকা, জেলা"></textarea>
+    <label>কয়টা নেবেন</label><input id="oQty" type="number" value="1" min="1" max="20">
+    <label>আর কিছু বলতে চাইলে</label><input id="oNote">
+    <div class="consent"><input type="checkbox" id="oConsent">
+      <span>আমি নিশ্চিত করে অর্ডার করছি, পণ্য হাতে পেয়ে টাকা দেব। ডেলিভারি ম্যান থাকা অবস্থায় পছন্দ না হলে ডেলিভারি চার্জটা আমি দেব, এ দায় আমার।</span></div>
+    <div class="err" id="oErr"></div>
+    <button class="btn" style="background:${shop.theme.c1};padding:14px;font-size:16px" onclick="placeOrder()">অর্ডারটি এখনই কনফার্ম করুন</button>
+    <button class="btn" style="background:#eef0ea;color:#333" onclick="closeModal()">ফিরে যান</button>`;
+  $('modal').classList.add('open');
+};
+window.closeModal=()=>$('modal').classList.remove('open');
+$('modal').addEventListener('click',e=>{if(e.target===$('modal'))closeModal();});
+window.placeOrder=async()=>{
+  $('oErr').textContent='';
+  try{
+    const {order}=await api('/api/shop/'+slug+'/orders',{method:'POST',body:JSON.stringify({
+      productId:current.id,name:$('oName').value,mobile:$('oMobile').value,
+      address:$('oAddress').value,qty:Number($('oQty').value)||1,
+      note:$('oNote').value,consent:$('oConsent').checked})});
+    $('sheet').innerHTML=`<div class="success"><div class="tick">✓</div>
+      <h3>আলহামদুলিল্লাহ! অর্ডার সফল হয়েছে</h3>
+      <p class="mut">${esc(order.productName)} × ${bn(order.qty)}<br>ডেলিভারিসহ মোট: <b>${bn(order.total)} টাকা</b><br>
+      আমরা কল করে অর্ডারটা নিশ্চিত করব, ইনশাআল্লাহ। পণ্য হাতে পেয়ে টাকা দেবেন।</p>
+      <button class="btn" style="background:${shop.theme.c1}" onclick="closeModal()">আরো পণ্য দেখুন</button></div>`;
+  }catch(e){$('oErr').textContent=e.message;}
+};
+init();
+</script>
+</body>
+</html>

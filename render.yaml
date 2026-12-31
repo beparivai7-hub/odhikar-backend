@@ -1,10 +1,19 @@
 services:
   - type: web
-    name: odhikar-backend
-    env: node
+    name: website-ecosystem
+    runtime: node
     plan: free
-    buildCommand: echo "no build needed"
+    buildCommand: "true"
     startCommand: node server.js
+    healthCheckPath: /api/health
     envVars:
-      - key: GEMINI_API_KEY
+      - key: CONTROL_PASSWORD
+        generateValue: true
+      - key: TELEGRAM_BOT_TOKEN
         sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+      - key: TELEGRAM_STORAGE_CHAT_ID
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        generateValue: true
