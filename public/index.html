@@ -146,7 +146,12 @@ footer a{color:#5c1a2a}
 <label>ঠিকানা</label><textarea class="field" id="address" rows="2" placeholder="বাসা/হোল্ডিং, রোড, এলাকা, জেলা"></textarea>
 <label>নিজের কথা (যদি থাকে)</label><textarea class="field" id="note" rows="2" placeholder="যেমন: বিকেলে ডেলিভারি দেবেন"></textarea>
 <p style="margin:20px 0 0;font-weight:700;font-size:16px">অর্ডারটি কনফার্ম করতে অপশন বেছে নিন</p>
-<button class="confirmorder" onclick="sendDirectOrder()">অর্ডারটি এখনই কনফার্ম করুন</button>
+<div style="background:#fff8ec;border:1.5px solid #c49a4a;border-radius:12px;padding:14px;margin-top:14px;font-size:14px;line-height:1.7">
+<b>অর্ডার করার আগে একটু পড়ুন</b><br>
+সত্যিই কিনতে চাইলেই অর্ডার করুন, ফেক অর্ডার করবেন না। পণ্য হাতে পেয়ে টাকা দেবেন (ক্যাশ অন ডেলিভারি)। পণ্যে ত্রুটি থাকলে ডেলিভারি ম্যানের সামনে ফেরত দিলে আমরা বদলে দেব। কিন্তু কোনো কারণ ছাড়া ফেরত দিলে ডেলিভারি চার্জটা ডেলিভারি ম্যানকে দিয়ে দেবেন, এটা আমাদের হক।
+<label style="display:flex;gap:10px;align-items:flex-start;margin:12px 0 0;font-weight:600"><input type="checkbox" id="consent" onchange="toggleConfirm()" style="width:20px;height:20px;margin-top:2px;flex:none"> আমি পড়েছি ও সম্মত আছি, সত্যিই কিনতে চাই</label>
+</div>
+<button class="confirmorder" id="confirmbtn" onclick="sendDirectOrder()" disabled style="opacity:.45">অর্ডারটি এখনই কনফার্ম করুন</button>
 <div class="smallrow">
 <button class="wa" onclick="sendWhatsApp()">WhatsApp-এ অর্ডার পাঠান</button>
 <button class="ms" onclick="sendMessenger()">Messenger-এ অর্ডার পাঠান</button>
@@ -365,7 +370,9 @@ function askChat(){var i=document.getElementById('chatin'),q=i.value.trim();if(!
  .then(function(r){return r.json();})
  .then(function(d){var l=document.getElementById('chatlog');l.lastChild.innerHTML=d.reply||answerChat(q);l.scrollTop=l.scrollHeight;})
  .catch(function(){var l=document.getElementById('chatlog');l.lastChild.innerHTML=answerChat(q);});}
+function toggleConfirm(){var c=document.getElementById('consent'),b=document.getElementById('confirmbtn');b.disabled=!c.checked;b.style.opacity=c.checked?'1':'.45';}
 function sendDirectOrder(){
+ if(!document.getElementById('consent').checked){document.getElementById('msg').textContent='আগে উপরের লেখাটা পড়ে সম্মতির ঘরে টিক দিন।';return;}
  if(!valid())return;
  var p=PRODUCTS[cur];
  var payload={name:document.getElementById('name').value,mobile:document.getElementById('mobile').value,address:document.getElementById('address').value,note:document.getElementById('note').value,product:p.name,size:curSize,color:curColor,qty:curQty,price:p.price*curQty};

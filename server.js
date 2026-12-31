@@ -92,11 +92,22 @@ async function sendOrderToTelegram(o) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const chatId = process.env.TELEGRAM_CHAT_ID;
   if (!token || !chatId) return false;
+  const time = new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', dateStyle: 'full', timeStyle: 'short' });
   const text = '🛍️ নতুন অর্ডার — আম্মুর আলমারি\n' +
-    'নাম: ' + o.name + '\nমোবাইল: ' + o.mobile + '\nঠিকানা: ' + o.address + '\n' +
-    'প্রোডাক্ট: ' + o.product + '\nসাইজ: ' + o.size + '\nরং: ' + o.color +
-    '\nপরিমাণ: ' + o.qty + '\nদাম: ৳' + o.price + ' (ডেলিভারি চার্জ আলাদা)' +
-    (o.note ? '\nনোট: ' + o.note : '');
+    '━━━━━━━━━━━━━━\n' +
+    '👤 নাম: ' + o.name + '\n' +
+    '📱 মোবাইল: ' + o.mobile + '\n' +
+    '🏠 ঠিকানা: ' + o.address + '\n' +
+    '━━━━━━━━━━━━━━\n' +
+    '📦 প্রোডাক্ট: ' + o.product + '\n' +
+    '📏 সাইজ: ' + (o.size || '-') + '\n' +
+    '🎨 রং: ' + (o.color || '-') + '\n' +
+    '🔢 পরিমাণ: ' + (o.qty || 1) + '\n' +
+    '💰 দাম: ৳' + o.price + ' (ডেলিভারি চার্জ আলাদা)\n' +
+    '📝 নোট: ' + (o.note || 'নেই') + '\n' +
+    '━━━━━━━━━━━━━━\n' +
+    '🕐 সময়: ' + time + '\n' +
+    '✅ কাস্টমার সম্মতি দিয়েছেন: কারণ ছাড়া ফেরত দিলে ডেলিভারি চার্জ দেবেন';
   const payload = { chat_id: chatId, text };
   const threadId = process.env.TELEGRAM_THREAD_ID || '20585'; // আম্মুর আলমারি অর্ডার টপিক
   if (threadId) payload.message_thread_id = Number(threadId);
