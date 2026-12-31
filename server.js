@@ -36,7 +36,7 @@ const SYSTEM_PROMPT = `তুমি "আম্মুর আলমারি" অ�
 ডেলিভারি: সারা দেশে ক্যাশ অন ডেলিভারি, পণ্য হাতে পেয়ে টাকা। সাধারণত ২-৩ দিনে পৌঁছায়। ডেলিভারি চার্জ অর্ডার নিশ্চিতের সময় জানানো হয়।
 পেমেন্ট: ক্যাশ অন ডেলিভারিই সহজ। অগ্রিম পাঠাতে চাইলে নগদ 01327169747। বিকাশ নম্বর অর্ডার নিশ্চিতের সময় মেসেজে দেওয়া হয়।
 ফেরত: পণ্যে ত্রুটি থাকলে ডেলিভারি ম্যানের সামনে চেক করে ফেরত দিলে বদলে দেওয়া হয়।
-অর্ডার: ওয়েবসাইটে প্রোডাক্টে ক্লিক করে সাইজ-রং বেছে "এখনই অর্ডার করুন", অথবা কল/WhatsApp 01623902316, অথবা Facebook Messenger-এ মেসেজ।
+অর্ডার: ওয়েবসাইটে প্রোডাক্টে ক্লিক করে সাইজ-রং বেছে "এখনই অর্ডার করুন", অথবা কল 01833424414, WhatsApp 01623902316, অথবা Facebook Messenger-এ মেসেজ।
 উত্তর ছোট ও পরিষ্কার রাখবে, ২-৫ বাক্য।`;
 
 function fallbackReply(q) {
@@ -60,32 +60,41 @@ function fallbackReply(q) {
   if (q.includes('পেমেন্ট') || q.includes('বিকাশ') || q.includes('নগদ') || q.includes('টাকা'))
     return 'অগ্রিম টাকা পাঠানোর ভয় থাকলে চিন্তা নেই, পণ্য হাতে পেয়ে টাকা দেওয়াই নিয়ম। অগ্রিম পাঠাতে চাইলে নগদ নম্বর 01327169747।';
   if (q.includes('অর্ডার'))
-    return 'পছন্দের প্রোডাক্টে ক্লিক করুন, সাইজ-রং বেছে "এখনই অর্ডার করুন" বোতামে চাপ দিন। চাইলে কল করুন 01623902316।';
+    return 'পছন্দের প্রোডাক্টে ক্লিক করুন, সাইজ-রং বেছে "এখনই অর্ডার করুন" বোতামে চাপ দিন। চাইলে কল করুন 01833424414।';
   if (q.includes('ফেরত') || q.includes('রিটার্ন') || q.includes('বদল'))
     return 'পণ্যে ত্রুটি থাকলে ডেলিভারি ম্যানের সামনে চেক করে ফেরত দিন, বদলে দেওয়া হবে।';
-  return 'দুঃখিত, ঠিক বুঝতে পারলাম না। প্রোডাক্টের দাম, ডেলিভারি, অর্ডার বা পেমেন্ট নিয়ে জিজ্ঞাসা করুন, অথবা কল করুন 01623902316।';
+  return 'দুঃখিত, ঠিক বুঝতে পারলাম না। প্রোডাক্টের দাম, ডেলিভারি, অর্ডার বা পেমেন্ট নিয়ে জিজ্ঞাসা করুন, অথবা কল করুন 01833424414।';
 }
 
+let lastAiError = '';
 async function geminiReply(message) {
   const key = process.env.GEMINI_API_KEY;
-  if (!key) return null;
-  const model = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
-  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent';
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify({
-      system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
-      contents: [{ role: 'user', parts: [{ text: message }] }],
-      generationConfig: { temperature: 0.6, maxOutputTokens: 400 }
-    })
-  });
-  if (!res.ok) throw new Error('gemini ' + res.status);
-  const data = await res.json();
-  const text = data && data.candidates && data.candidates[0] &&
-    data.candidates[0].content && data.candidates[0].content.parts &&
-    data.candidates[0].content.parts.map(p => p.text || '').join('').trim();
-  return text || null;
+  if (!key) { lastAiError = 'no-key'; return null; }
+  const models = process.env.GEMINI_MODEL
+    ? [process.env.GEMINI_MODEL]
+    : ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite', 'gemini-1.5-flash'];
+  for (const model of models) {
+    try {
+      const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent';
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents: [{ role: 'user', parts: [{ text: message }] }],
+          generationConfig: { temperature: 0.6, maxOutputTokens: 400 }
+        })
+      });
+      if (!res.ok) { lastAiError = model + ' HTTP ' + res.status; continue; }
+      const data = await res.json();
+      const text = data && data.candidates && data.candidates[0] &&
+        data.candidates[0].content && data.candidates[0].content.parts &&
+        data.candidates[0].content.parts.map(p => p.text || '').join('').trim();
+      if (text) { lastAiError = ''; return text; }
+      lastAiError = model + ' empty';
+    } catch (e) { lastAiError = model + ' ' + (e && e.message || 'error'); }
+  }
+  return null;
 }
 
 async function sendOrderToTelegram(o) {
@@ -179,7 +188,8 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         ai: !!process.env.GEMINI_API_KEY,
         telegram: !!(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
-        thread: true
+        thread: true,
+        aiError: lastAiError || undefined
       });
     }
 
