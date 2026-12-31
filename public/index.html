@@ -65,9 +65,13 @@ label{display:block;margin:16px 0 8px;font-weight:600;font-size:15px}
 .summary{display:flex;gap:14px;align-items:center;background:#faf3e6;border:1px solid #e8dcc4;border-radius:14px;padding:12px}
 .summary .sthumb{width:64px;height:64px;border-radius:10px;overflow:hidden;flex:none;display:flex;align-items:center;justify-content:center;background:#f3e8d2}
 .summary .sthumb img{width:100%;height:100%;object-fit:contain}
-.wa{background:#1faa55;color:#fff;width:100%;margin-top:18px;padding:15px;border-radius:12px;font-size:17px;font-weight:700}
-.ms{background:#5c1a2a;color:#fff;width:100%;margin-top:10px;padding:15px;border-radius:12px;font-size:17px;font-weight:700}
-.callbtn{display:block;text-align:center;background:#fff;border:2px solid #5c1a2a;color:#5c1a2a;border-radius:12px;padding:13px;font-weight:700;text-decoration:none;margin-top:10px;font-size:16px}
+.confirmorder{background:#1faa55;color:#fff;width:100%;margin-top:18px;padding:18px;border-radius:14px;font-size:19px;font-weight:700}
+.smallrow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.smallrow button{color:#fff;padding:11px 6px;border-radius:10px;font-size:14px;font-weight:700}
+.wa{background:#1faa55}
+.ms{background:#5c1a2a}
+.callline{display:block;text-align:center;margin-top:14px;font-size:15px;color:#7a6558;text-decoration:none}
+.callline b{color:#5c1a2a}
 .pay{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
 .pay button{background:#fff;border:2px solid #c49a4a;color:#5c1a2a;padding:13px;border-radius:12px;font-size:16px;font-weight:700}
 #msg{margin-top:12px;font-size:15px;color:#5c1a2a;font-weight:600;line-height:1.5}
@@ -100,7 +104,7 @@ footer a{color:#5c1a2a}
 
 <!-- ===== প্রোডাক্ট বিস্তারিত স্ক্রিন ===== -->
 <div class="screen" id="scr-detail">
-<div class="topbar"><button class="back" onclick="show('home')">←</button><h2 id="d-title"></h2></div>
+<div class="topbar"><button class="back" onclick="goBack()">←</button><h2 id="d-title"></h2></div>
 <div class="detailimg" id="d-img"></div>
 <div class="wrap padbottom">
 <div class="dprice" id="d-price"></div>
@@ -123,19 +127,22 @@ footer a{color:#5c1a2a}
 
 <!-- ===== অর্ডার স্ক্রিন ===== -->
 <div class="screen" id="scr-order">
-<div class="topbar"><button class="back" onclick="show('detail')">←</button><h2>অর্ডার করুন</h2></div>
+<div class="topbar"><button class="back" onclick="goBack()">←</button><h2>অর্ডার করুন</h2></div>
 <div class="wrap">
 <div class="box">
 <div class="summary" id="o-summary"></div>
-<p class="note" style="margin:14px 0 0">নিচের বক্স পূরণ করে বোতামে ক্লিক করুন। সাজানো অর্ডার সরাসরি আমাদের ইনবক্সে যাবে।</p>
+<p class="note" style="margin:14px 0 0">নাম, মোবাইল আর ঠিকানা লিখুন। তারপর অর্ডারটি কনফার্ম করতে অপশন বেছে নিন।</p>
 <label>আপনার নাম</label><input class="field" id="name" placeholder="নাম লিখুন">
 <label>মোবাইল নম্বর</label><input class="field" id="mobile" inputmode="tel" placeholder="01XXXXXXXXX">
 <label>ঠিকানা</label><textarea class="field" id="address" rows="2" placeholder="বাসা/হোল্ডিং, রোড, এলাকা, জেলা"></textarea>
 <label>নিজের কথা (যদি থাকে)</label><textarea class="field" id="note" rows="2" placeholder="যেমন: বিকেলে ডেলিভারি দেবেন"></textarea>
-<button class="ms" style="background:#1faa55" onclick="sendDirectOrder()">সরাসরি অর্ডার করুন</button>
+<p style="margin:20px 0 0;font-weight:700;font-size:16px">অর্ডারটি কনফার্ম করতে অপশন বেছে নিন</p>
+<button class="confirmorder" onclick="sendDirectOrder()">সরাসরি অর্ডারটি কনফার্ম করুন</button>
+<div class="smallrow">
 <button class="wa" onclick="sendWhatsApp()">WhatsApp-এ অর্ডার পাঠান</button>
 <button class="ms" onclick="sendMessenger()">Messenger-এ অর্ডার পাঠান</button>
-<a class="callbtn" href="tel:+8801623902316">সরাসরি কল করুন: 01623902316</a>
+</div>
+<a class="callline" href="tel:+8801623902316">কথা বলতে চাইলে কল করুন: <b>01623902316</b></a>
 <div id="msg"></div>
 <h3 style="margin:22px 0 6px">পেমেন্ট</h3>
 <p class="note">সবচেয়ে সহজ: পণ্য হাতে পেয়ে টাকা (ক্যাশ অন ডেলিভারি)। অগ্রিম পাঠাতে চাইলে নগদ নম্বর 01327169747, বিকাশ নম্বর অর্ডার নিশ্চিতের সময় মেসেজে দেওয়া হবে।</p>
@@ -153,8 +160,8 @@ footer a{color:#5c1a2a}
 <div id="chatlog"></div>
 <div style="display:flex;gap:8px;padding:10px;border-top:1px solid #e8dcc4">
 <input id="chatin" class="field" style="flex:1;padding:10px" placeholder="প্রশ্ন লিখুন, যেমন: বোরকার দাম কত?" onkeydown="if(event.key==='Enter')askChat()">
-<button class="ms" style="width:auto;margin:0;padding:10px 14px" onclick="voiceAsk()">🎤</button>
-<button class="ms" style="width:auto;margin:0;padding:10px 14px" onclick="askChat()">পাঠান</button>
+<button class="ms" style="width:auto;margin:0;padding:10px 14px;color:#fff" onclick="voiceAsk()">🎤</button>
+<button class="ms" style="width:auto;margin:0;padding:10px 14px;color:#fff" onclick="askChat()">পাঠান</button>
 </div></div>
 
 <script>
@@ -212,13 +219,28 @@ function thumbHTML(p, big){
   return garmentSVG(p, big);
 }
 
-function show(id){
+var curScreen='home';
+function show(id,fromHistory){
+  curScreen=id;
   ['home','detail','order'].forEach(function(s){
     document.getElementById('scr-'+s).classList.toggle('on', s===id);
   });
   window.scrollTo(0,0);
   document.getElementById('chatbtn').style.bottom = (id==='detail') ? '104px' : '16px';
+  if(!fromHistory && history.state!==id){
+    history.pushState(id,'','#'+id);
+  }
 }
+function goBack(){
+  if(curScreen==='home')return;
+  history.back();
+}
+window.addEventListener('popstate',function(e){
+  var id=e.state||'home';
+  if(id==='detail' && !document.getElementById('d-title').textContent) id='home';
+  show(id,true);
+});
+history.replaceState('home','','#home');
 
 var CATS = ["সব","বোরকা","টু-পিস","শাড়ি","পলো","বেবি সেট"];
 function renderCats(){
